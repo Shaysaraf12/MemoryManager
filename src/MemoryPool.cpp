@@ -4,9 +4,10 @@
 #include <cstdint>
 #include <stdexcept>
 #include <limits>
+#include <cstring>
 
 MemoryPool::MemoryPool(std::size_t size)
-    : poolSize(size)
+    : poolSize(size),peakUsedMemory(0)
 {
     if (size <= sizeof(FreeBlock))
         throw std::invalid_argument("Memory pool is too small");
@@ -17,13 +18,14 @@ MemoryPool::MemoryPool(std::size_t size)
     freeList->size = size - sizeof(FreeBlock);
     freeList->next = nullptr;
     freeList->isFree = true;
+    freeList->requestedSize = 0;
 }
 
 void* MemoryPool::allocate(std::size_t size)
 {
     if (size == 0)
         return nullptr;
-
+    std::size_t requestedSize = size;
     constexpr std::size_t alignment = alignof(std::max_align_t);
 
     std::size_t remainder = size % alignment;
@@ -49,6 +51,7 @@ void* MemoryPool::allocate(std::size_t size)
                 reinterpret_cast<char*>(current) + sizeof(FreeBlock);
 
             current->isFree = false;
+            current->requestedSize = requestedSize;
 
             if (current->size - size >= sizeof(FreeBlock) + alignment)
             {
@@ -59,9 +62,8 @@ void* MemoryPool::allocate(std::size_t size)
                     + sizeof(FreeBlock) + size
                 ) FreeBlock;
 
-                newBlock->size =
-                    originalSize - size - sizeof(FreeBlock);
-
+                newBlock->size = originalSize - size - sizeof(FreeBlock);
+                newBlock->requestedSize = 0;
                 newBlock->next = current->next;
                 newBlock->isFree = true;
 
@@ -79,7 +81,15 @@ void* MemoryPool::allocate(std::size_t size)
                 else
                     previous->next = current->next;
             }
+            
+            std::size_t currentUsedMemory = getUsedMemory();
 
+            if (currentUsedMemory > peakUsedMemory)
+            {
+                peakUsedMemory = currentUsedMemory;
+
+            }
+                
             return allocatedMemory;
         }
 
@@ -149,6 +159,7 @@ void MemoryPool::deallocate(void* ptr)
 
     // Mark the block as free
     block->isFree = true;
+    block->requestedSize = 0;
     block->next = current;
 
     if (previous == nullptr)
@@ -185,63 +196,79 @@ void MemoryPool::deallocate(void* ptr)
     }
 }
 
-std::size_t MemoryPool::getFreeMemory() const
+void* MemoryPool::reallocate(void* ptr, std::size_t newSize)
 {
-    std::size_t totalFree = 0;
+    // Case 1: Behave like allocate
+    if (ptr == nullptr)
+        return allocate(newSize);
 
-    const FreeBlock* current = freeList;
-
-    while (current != nullptr)
+    // Case 2: Free the existing block
+    if (newSize == 0)
     {
-        totalFree += current->size;
-        current = current->next;
+        deallocate(ptr);
+        return nullptr;
     }
 
-    return totalFree;
-}
+    // Find the block that owns this pointer
+    std::uintptr_t poolStart = reinterpret_cast<std::uintptr_t>(memory);
+    std::uintptr_t poolEnd = poolStart + poolSize;
+    std::uintptr_t ptrAddress = reinterpret_cast<std::uintptr_t>(ptr);
 
-std::size_t MemoryPool::getLargestFreeBlock() const
-{
-    std::size_t largest = 0;
+    FreeBlock* block = nullptr;
+    std::uintptr_t currentAddress = poolStart;
 
-    const FreeBlock* current = freeList;
-
-    while (current != nullptr)
+    while (currentAddress < poolEnd)
     {
-        if (current->size > largest)
-            largest = current->size;
+        if (poolEnd - currentAddress < sizeof(FreeBlock))
+            return nullptr;
 
-        current = current->next;
+        FreeBlock* current = reinterpret_cast<FreeBlock*>(currentAddress);
+
+        std::uintptr_t payloadAddress =
+            currentAddress + sizeof(FreeBlock);
+
+        if (payloadAddress == ptrAddress)
+        {
+            block = current;
+            break;
+        }
+
+        if (current->size > poolEnd - payloadAddress)
+            return nullptr;
+
+        currentAddress = payloadAddress + current->size;
     }
 
-    return largest;
-}
+    // Invalid pointer or already freed block
+    if (block == nullptr || block->isFree)
+        return nullptr;
 
-std::size_t MemoryPool::getFreeBlockCount() const
-{
-    std::size_t count = 0;
-
-    const FreeBlock* current = freeList;
-
-    while (current != nullptr)
+    // Case 3: Existing block has enough capacity
+    if (newSize <= block->size)
     {
-        count++;
-        current = current->next;
+        block->requestedSize = newSize;
+        return ptr;
     }
 
-    return count;
-}
+    // Case 4: Allocate a new block
+    void* newPtr = allocate(newSize);
 
-double MemoryPool::getFragmentation() const
-{
-    std::size_t totalFree = getFreeMemory();
+    // Allocation failed - keep the old block
+    if (newPtr == nullptr)
+        return nullptr;
 
-    if (totalFree == 0)
-        return 0.0;
+    // Copy the data that fits in the new block
+    std::size_t copySize = block->requestedSize;
 
-    std::size_t largestBlock = getLargestFreeBlock();
+    if (newSize < copySize)
+        copySize = newSize;
 
-    return 1.0 - (static_cast<double>(largestBlock) / totalFree);
+    std::memcpy(newPtr, ptr, copySize);
+
+    // Release the old block
+    deallocate(ptr);
+
+    return newPtr;
 }
 
 MemoryPool::~MemoryPool()

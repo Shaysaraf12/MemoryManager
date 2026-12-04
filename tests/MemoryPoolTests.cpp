@@ -2,7 +2,7 @@
 #include "MemoryPool.h"
 #include <cstdint>
 #include <cstddef>
-
+#include <cstring>
 TEST(MemoryPoolTest, AllocateReturnsValidPointer)
 {
     MemoryPool pool(1024);
@@ -133,4 +133,93 @@ TEST(MemoryPoolTest, MergesAdjacentFreeBlocks)
 
     EXPECT_EQ(pool.getFreeBlockCount(), 1);
     EXPECT_EQ(pool.getLargestFreeBlock(), pool.getFreeMemory());
+}
+
+TEST(MemoryPoolTests, MemoryUsageAddsUpToPoolSize)
+{
+    MemoryPool pool(1024);
+
+    void* ptr1 = pool.allocate(100);
+    void* ptr2 = pool.allocate(200);
+
+    EXPECT_EQ(
+        pool.getUsedMemory() +
+        pool.getFreeMemory() +
+        pool.getMetadataOverhead(),
+        1024
+    );
+
+    pool.deallocate(ptr1);
+    pool.deallocate(ptr2);
+
+    EXPECT_EQ(
+        pool.getUsedMemory() +
+        pool.getFreeMemory() +
+        pool.getMetadataOverhead(),
+        1024
+    );
+}
+
+
+TEST(MemoryPoolTests, GetAllocationCount)
+{
+    MemoryPool pool(1024);
+
+    EXPECT_EQ(pool.getAllocationCount(), 0);
+
+    void* ptr1 = pool.allocate(100);
+    void* ptr2 = pool.allocate(200);
+
+    EXPECT_EQ(pool.getAllocationCount(), 2);
+
+    pool.deallocate(ptr1);
+
+    EXPECT_EQ(pool.getAllocationCount(), 1);
+
+    pool.deallocate(ptr2);
+
+    EXPECT_EQ(pool.getAllocationCount(), 0);
+}
+
+TEST(MemoryPoolTests, GetPeakUsedMemory)
+{
+    MemoryPool pool(1024);
+
+    EXPECT_EQ(pool.getPeakUsedMemory(), 0);
+
+    void* ptr1 = pool.allocate(100);
+    EXPECT_EQ(pool.getPeakUsedMemory(), pool.getUsedMemory());
+
+    void* ptr2 = pool.allocate(200);
+    std::size_t peak = pool.getPeakUsedMemory();
+
+    EXPECT_EQ(peak, pool.getUsedMemory());
+
+    pool.deallocate(ptr2);
+
+    EXPECT_EQ(pool.getPeakUsedMemory(), peak);
+
+    pool.deallocate(ptr1);
+
+    EXPECT_EQ(pool.getPeakUsedMemory(), peak);
+}
+
+
+TEST(MemoryPoolTests, ReallocateMovesDataWhenGrowing)
+{
+    MemoryPool pool(1024);
+
+    void* ptr = pool.allocate(100);
+    ASSERT_NE(ptr, nullptr);
+
+    std::memset(ptr, 42, 100);
+
+    void* newPtr = pool.reallocate(ptr, 200);
+
+    ASSERT_NE(newPtr, nullptr);
+
+    unsigned char* data = static_cast<unsigned char*>(newPtr);
+
+    for (std::size_t i = 0; i < 100; i++)
+        EXPECT_EQ(data[i], 42);
 }

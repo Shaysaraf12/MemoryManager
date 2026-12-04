@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_executable(MemoryManager
     src/main.cpp
     src/MemoryPool.cpp
+    src/MemoryPoolStats.cpp
 )
 
 target_include_directories(MemoryManager PRIVATE ${CMAKE_SOURCE_DIR}/include)
@@ -20,6 +21,8 @@ find_package(GTest REQUIRED)
 add_executable(MemoryPoolTests
     tests/MemoryPoolTests.cpp
     src/MemoryPool.cpp
+    src/MemoryPoolStats.cpp
+    
 )
 
 target_include_directories(MemoryPoolTests PRIVATE include)

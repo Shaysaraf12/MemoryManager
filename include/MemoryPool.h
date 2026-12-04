@@ -5,14 +5,26 @@
 
 class MemoryPool
 {
-public:
-    explicit MemoryPool(std::size_t size);
-    ~MemoryPool();
+    private:
+        void* memory;
+        std::size_t poolSize;
+        
+        struct alignas(std::max_align_t) FreeBlock
+        {
+            std::size_t size;
+            FreeBlock* next;
+            bool isFree;
 
-    MemoryPool(const MemoryPool&) = delete;
-    MemoryPool& operator=(const MemoryPool&) = delete;
+        };
 
-private:
-    void* memory;
-    std::size_t poolSize;
+        FreeBlock* freeList = nullptr;
+    public:
+        explicit MemoryPool(std::size_t size);
+        ~MemoryPool();
+
+        MemoryPool(const MemoryPool&) = delete;
+        MemoryPool& operator=(const MemoryPool&) = delete;
+        void* allocate(std::size_t size);
+        void deallocate(void* ptr);
+
 };

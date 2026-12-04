@@ -24,6 +24,12 @@ class MemoryPool
 
         MemoryPool(const MemoryPool&) = delete;
         MemoryPool& operator=(const MemoryPool&) = delete;
+
+        std::size_t getFreeMemory() const;
+        std::size_t getLargestFreeBlock() const;
+        std::size_t getFreeBlockCount() const;
+        double getFragmentation() const;
+
         void* allocate(std::size_t size);
         void deallocate(void* ptr);
 

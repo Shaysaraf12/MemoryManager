@@ -2,17 +2,21 @@
 #include "MemoryPool.h"
 #include <new>
 #include <cstdint>
-
+#include <stdexcept>
+#include <limits>
 
 MemoryPool::MemoryPool(std::size_t size)
     : poolSize(size)
 {
+    if (size <= sizeof(FreeBlock))
+        throw std::invalid_argument("Memory pool is too small");
+
     memory = ::operator new(size);
-    freeList = new (memory) FreeBlock;   
-    freeList->size = size - sizeof(FreeBlock);    
+
+    freeList = new (memory) FreeBlock;
+    freeList->size = size - sizeof(FreeBlock);
     freeList->next = nullptr;
     freeList->isFree = true;
-
 }
 
 void* MemoryPool::allocate(std::size_t size)
@@ -25,7 +29,14 @@ void* MemoryPool::allocate(std::size_t size)
     std::size_t remainder = size % alignment;
 
     if (remainder != 0)
-        size += alignment - remainder;
+    {
+        std::size_t padding = alignment - remainder;
+
+        if (size > std::numeric_limits<std::size_t>::max() - padding)
+            return nullptr;
+
+        size += padding;
+    }
 
     FreeBlock* current = freeList;
     FreeBlock* previous = nullptr;
@@ -81,6 +92,7 @@ void* MemoryPool::allocate(std::size_t size)
 
 
 
+
 void MemoryPool::deallocate(void* ptr)
 {
     if (ptr == nullptr)
@@ -93,14 +105,40 @@ void MemoryPool::deallocate(void* ptr)
     if (address < start || address >= end)
         return;
 
-    FreeBlock* block = reinterpret_cast<FreeBlock*>(
-        static_cast<char*>(ptr) - sizeof(FreeBlock)
-    );
+    // Find the physical block that owns this exact allocation
+    FreeBlock* block = reinterpret_cast<FreeBlock*>(memory);
+    bool found = false;
 
+    while (reinterpret_cast<std::uintptr_t>(block) < end)
+    {
+        void* blockData =
+            reinterpret_cast<char*>(block) + sizeof(FreeBlock);
+
+        if (blockData == ptr)
+        {
+            found = true;
+            break;
+        }
+
+        std::size_t nextOffset =
+            sizeof(FreeBlock) + block->size;
+
+        if (nextOffset > end -
+            reinterpret_cast<std::uintptr_t>(block))
+            return;
+
+        block = reinterpret_cast<FreeBlock*>(
+            reinterpret_cast<char*>(block) + nextOffset
+        );
+    }
+
+    if (!found || block->isFree)
+        return;
+
+    // Find the correct position in the free list
     FreeBlock* current = freeList;
     FreeBlock* previous = nullptr;
 
-    // Find the correct position by memory address
     while (current != nullptr &&
            reinterpret_cast<std::uintptr_t>(current) <
            reinterpret_cast<std::uintptr_t>(block))
@@ -109,11 +147,8 @@ void MemoryPool::deallocate(void* ptr)
         current = current->next;
     }
 
-    // Prevent double free
-    if (current == block)
-        return;
-
-    // Insert the block into the free list
+    // Mark the block as free
+    block->isFree = true;
     block->next = current;
 
     if (previous == nullptr)
@@ -124,8 +159,9 @@ void MemoryPool::deallocate(void* ptr)
     // Merge with the next block
     if (current != nullptr)
     {
-        char* blockEnd = reinterpret_cast<char*>(block)
-                       + sizeof(FreeBlock) + block->size;
+        char* blockEnd =
+            reinterpret_cast<char*>(block)
+            + sizeof(FreeBlock) + block->size;
 
         if (blockEnd == reinterpret_cast<char*>(current))
         {
@@ -137,8 +173,9 @@ void MemoryPool::deallocate(void* ptr)
     // Merge with the previous block
     if (previous != nullptr)
     {
-        char* previousEnd = reinterpret_cast<char*>(previous)
-                          + sizeof(FreeBlock) + previous->size;
+        char* previousEnd =
+            reinterpret_cast<char*>(previous)
+            + sizeof(FreeBlock) + previous->size;
 
         if (previousEnd == reinterpret_cast<char*>(block))
         {
@@ -146,6 +183,65 @@ void MemoryPool::deallocate(void* ptr)
             previous->next = block->next;
         }
     }
+}
+
+std::size_t MemoryPool::getFreeMemory() const
+{
+    std::size_t totalFree = 0;
+
+    const FreeBlock* current = freeList;
+
+    while (current != nullptr)
+    {
+        totalFree += current->size;
+        current = current->next;
+    }
+
+    return totalFree;
+}
+
+std::size_t MemoryPool::getLargestFreeBlock() const
+{
+    std::size_t largest = 0;
+
+    const FreeBlock* current = freeList;
+
+    while (current != nullptr)
+    {
+        if (current->size > largest)
+            largest = current->size;
+
+        current = current->next;
+    }
+
+    return largest;
+}
+
+std::size_t MemoryPool::getFreeBlockCount() const
+{
+    std::size_t count = 0;
+
+    const FreeBlock* current = freeList;
+
+    while (current != nullptr)
+    {
+        count++;
+        current = current->next;
+    }
+
+    return count;
+}
+
+double MemoryPool::getFragmentation() const
+{
+    std::size_t totalFree = getFreeMemory();
+
+    if (totalFree == 0)
+        return 0.0;
+
+    std::size_t largestBlock = getLargestFreeBlock();
+
+    return 1.0 - (static_cast<double>(largestBlock) / totalFree);
 }
 
 MemoryPool::~MemoryPool()

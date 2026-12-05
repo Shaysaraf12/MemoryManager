@@ -381,3 +381,90 @@ TEST(MemoryPoolTest, ReallocateFallsBackWhenAdjacentBlockIsTooSmall)
     for (int i = 0; i < 100; i++)
         EXPECT_EQ(data[i], 42);
 }
+
+TEST(MemoryPoolTest, BestFitSelectsSmallestSuitableBlock)
+{
+    MemoryPool pool(4096);
+
+    void* ptrA = pool.allocate(100);
+    void* guardA = pool.allocate(100);
+    void* ptrB = pool.allocate(200);
+    void* guardB = pool.allocate(100);
+    void* ptrC = pool.allocate(300);
+    void* guardC = pool.allocate(100);
+
+    ASSERT_NE(ptrA, nullptr);
+    ASSERT_NE(guardA, nullptr);
+    ASSERT_NE(ptrB, nullptr);
+    ASSERT_NE(guardB, nullptr);
+    ASSERT_NE(ptrC, nullptr);
+    ASSERT_NE(guardC, nullptr);
+
+    pool.deallocate(ptrA);
+    pool.deallocate(ptrB);
+    pool.deallocate(ptrC);
+
+    pool.setAllocationStrategy(AllocationStrategy::BestFit);
+
+    void* result = pool.allocate(180);
+
+    EXPECT_EQ(result, ptrB);
+}
+
+TEST(MemoryPoolTest, WorstFitSelectsLargestSuitableBlock)
+{
+    MemoryPool pool(4096);
+
+    void* ptrA = pool.allocate(100);
+    void* guardA = pool.allocate(100);
+    void* ptrB = pool.allocate(200);
+    void* guardB = pool.allocate(100);
+    void* ptrC = pool.allocate(300);
+    void* guardC = pool.allocate(100);
+    void* filler = pool.allocate(2736);
+
+    ASSERT_NE(ptrA, nullptr);
+    ASSERT_NE(guardA, nullptr);
+    ASSERT_NE(ptrB, nullptr);
+    ASSERT_NE(guardB, nullptr);
+    ASSERT_NE(ptrC, nullptr);
+    ASSERT_NE(guardC, nullptr);
+    ASSERT_NE(filler, nullptr);
+
+    pool.deallocate(ptrA);
+    pool.deallocate(ptrB);
+    pool.deallocate(ptrC);
+
+    pool.setAllocationStrategy(AllocationStrategy::WorstFit);
+
+    void* result = pool.allocate(180);
+
+    EXPECT_EQ(result, ptrC);
+}
+
+TEST(MemoryPoolTest, FirstFitSelectsFirstSuitableBlock)
+{
+    MemoryPool pool(4096);
+
+    void* ptrA = pool.allocate(200);
+    void* guardA = pool.allocate(100);
+    void* ptrB = pool.allocate(300);
+    void* guardB = pool.allocate(100);
+
+    ASSERT_NE(ptrA, nullptr);
+    ASSERT_NE(guardA, nullptr);
+    ASSERT_NE(ptrB, nullptr);
+    ASSERT_NE(guardB, nullptr);
+
+    void* filler = pool.allocate(3000);
+    ASSERT_NE(filler, nullptr);
+
+    pool.deallocate(ptrA);
+    pool.deallocate(ptrB);
+
+    pool.setAllocationStrategy(AllocationStrategy::FirstFit);
+
+    void* result = pool.allocate(150);
+
+    EXPECT_EQ(result, ptrA);
+}

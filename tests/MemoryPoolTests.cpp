@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <cstring>
+
 TEST(MemoryPoolTest, AllocateReturnsValidPointer)
 {
     MemoryPool pool(1024);
@@ -221,5 +222,162 @@ TEST(MemoryPoolTests, ReallocateMovesDataWhenGrowing)
     unsigned char* data = static_cast<unsigned char*>(newPtr);
 
     for (std::size_t i = 0; i < 100; i++)
+        EXPECT_EQ(data[i], 42);
+}
+
+TEST(MemoryPoolTest, ReallocateShrinksBlock)
+{
+    MemoryPool pool(1024);
+
+    void* ptr = pool.allocate(200);
+    ASSERT_NE(ptr, nullptr);
+
+    std::size_t freeMemoryBefore = pool.getFreeMemory();
+
+    std::memset(ptr, 42, 100);
+
+    void* newPtr = pool.reallocate(ptr, 100);
+
+    ASSERT_NE(newPtr, nullptr);
+    EXPECT_EQ(newPtr, ptr);
+    EXPECT_GT(pool.getFreeMemory(), freeMemoryBefore);
+
+    unsigned char* data = static_cast<unsigned char*>(newPtr);
+    for (int i = 0; i < 100; i++)
+        EXPECT_EQ(data[i], 42);
+}
+TEST(MemoryPoolTest, ReallocateShrinkCoalescesWithNextFreeBlock)
+{
+    MemoryPool pool(1024);
+
+    void* ptr1 = pool.allocate(200);
+    void* ptr2 = pool.allocate(200);
+
+    ASSERT_NE(ptr1, nullptr);
+    ASSERT_NE(ptr2, nullptr);
+
+    pool.deallocate(ptr2);
+
+    std::size_t freeBlocksBefore = pool.getFreeBlockCount();
+
+    void* newPtr = pool.reallocate(ptr1, 100);
+
+    ASSERT_NE(newPtr, nullptr);
+
+    EXPECT_EQ(pool.getFreeBlockCount(), freeBlocksBefore);
+}
+
+TEST(MemoryPoolTests, ReallocateFailsAndPreservesOldBlock)
+{
+    MemoryPool pool(256);
+
+    void* ptr = pool.allocate(100);
+    ASSERT_NE(ptr, nullptr);
+
+    std::memset(ptr, 42, 100);
+
+    void* newPtr = pool.reallocate(ptr, 1000);
+
+    EXPECT_EQ(newPtr, nullptr);
+
+    unsigned char* data = static_cast<unsigned char*>(ptr);
+
+    for (std::size_t i = 0; i < 100; i++)
+        EXPECT_EQ(data[i], 42);
+}
+
+
+TEST(MemoryPoolTests, ReallocateWithNullptr)
+{
+    MemoryPool pool(1024);
+
+    void* ptr = pool.reallocate(nullptr, 100);
+
+    EXPECT_NE(ptr, nullptr);
+    EXPECT_EQ(pool.getAllocationCount(), 1);
+}
+
+TEST(MemoryPoolTests, ReallocateWithZeroSize)
+{
+    MemoryPool pool(1024);
+
+    void* ptr = pool.allocate(100);
+    ASSERT_NE(ptr, nullptr);
+
+    void* newPtr = pool.reallocate(ptr, 0);
+
+    EXPECT_EQ(newPtr, nullptr);
+    EXPECT_EQ(pool.getAllocationCount(), 0);
+}
+
+
+TEST(MemoryPoolTest, ReallocateGrowsInPlace)
+{
+    MemoryPool pool(1024);
+
+    void* ptr1 = pool.allocate(100);
+    void* ptr2 = pool.allocate(200);
+
+    ASSERT_NE(ptr1, nullptr);
+    ASSERT_NE(ptr2, nullptr);
+
+    std::memset(ptr1, 42, 100);
+    pool.deallocate(ptr2);
+
+    void* newPtr = pool.reallocate(ptr1, 250);
+
+    ASSERT_NE(newPtr, nullptr);
+    EXPECT_EQ(newPtr, ptr1);
+
+    unsigned char* data = static_cast<unsigned char*>(newPtr);
+    for (int i = 0; i < 100; i++)
+        EXPECT_EQ(data[i], 42);
+}
+
+TEST(MemoryPoolTest, ReallocateGrowsInPlaceAndSplitsRemainder)
+{
+    MemoryPool pool(1024);
+
+    void* ptr1 = pool.allocate(100);
+    void* ptr2 = pool.allocate(200);
+
+    ASSERT_NE(ptr1, nullptr);
+    ASSERT_NE(ptr2, nullptr);
+
+    pool.deallocate(ptr2);
+
+    std::size_t freeMemoryBefore = pool.getFreeMemory();
+
+    void* newPtr = pool.reallocate(ptr1, 150);
+
+    ASSERT_NE(newPtr, nullptr);
+    EXPECT_EQ(newPtr, ptr1);
+    EXPECT_LT(pool.getFreeMemory(), freeMemoryBefore);
+    EXPECT_GT(pool.getFreeMemory(), 0);
+}
+
+TEST(MemoryPoolTest, ReallocateFallsBackWhenAdjacentBlockIsTooSmall)
+{
+    MemoryPool pool(2048);
+
+    void* ptr1 = pool.allocate(100);
+    void* ptr2 = pool.allocate(100);
+    void* ptr3 = pool.allocate(100);
+
+    ASSERT_NE(ptr1, nullptr);
+    ASSERT_NE(ptr2, nullptr);
+    ASSERT_NE(ptr3, nullptr);
+
+    std::memset(ptr1, 42, 100);
+
+    pool.deallocate(ptr2);
+
+    void* newPtr = pool.reallocate(ptr1, 500);
+
+    ASSERT_NE(newPtr, nullptr);
+    EXPECT_NE(newPtr, ptr1);
+
+    unsigned char* data = static_cast<unsigned char*>(newPtr);
+    for (int i = 0; i < 100; i++)
         EXPECT_EQ(data[i], 42);
 }

@@ -10,6 +10,7 @@ add_executable(MemoryManager
     src/main.cpp
     src/MemoryPool.cpp
     src/MemoryPoolStats.cpp
+    src/MemoryPoolAllocation.cpp
 )
 
 target_include_directories(MemoryManager PRIVATE ${CMAKE_SOURCE_DIR}/include)
@@ -22,7 +23,8 @@ add_executable(MemoryPoolTests
     tests/MemoryPoolTests.cpp
     src/MemoryPool.cpp
     src/MemoryPoolStats.cpp
-    
+    src/MemoryPoolAllocation.cpp
+
 )
 
 target_include_directories(MemoryPoolTests PRIVATE include)

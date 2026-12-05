@@ -25,6 +25,7 @@ void* MemoryPool::allocate(std::size_t size)
 {
     if (size == 0)
         return nullptr;
+
     std::size_t requestedSize = size;
     constexpr std::size_t alignment = alignof(std::max_align_t);
 
@@ -40,64 +41,53 @@ void* MemoryPool::allocate(std::size_t size)
         size += padding;
     }
 
-    FreeBlock* current = freeList;
     FreeBlock* previous = nullptr;
+    FreeBlock* current = findSuitableBlock(size, previous);
 
-    while (current != nullptr)
+    if (current == nullptr)
+        return nullptr;
+
+    void* allocatedMemory =
+        reinterpret_cast<char*>(current) + sizeof(FreeBlock);
+
+    current->isFree = false;
+    current->requestedSize = requestedSize;
+
+    if (current->size - size >= sizeof(FreeBlock) + alignment)
     {
-        if (current->size >= size)
-        {
-            void* allocatedMemory =
-                reinterpret_cast<char*>(current) + sizeof(FreeBlock);
+        std::size_t originalSize = current->size;
 
-            current->isFree = false;
-            current->requestedSize = requestedSize;
+        FreeBlock* newBlock = new (
+            reinterpret_cast<char*>(current)
+            + sizeof(FreeBlock) + size
+        ) FreeBlock;
 
-            if (current->size - size >= sizeof(FreeBlock) + alignment)
-            {
-                std::size_t originalSize = current->size;
+        newBlock->size = originalSize - size - sizeof(FreeBlock);
+        newBlock->requestedSize = 0;
+        newBlock->next = current->next;
+        newBlock->isFree = true;
 
-                FreeBlock* newBlock = new (
-                    reinterpret_cast<char*>(current)
-                    + sizeof(FreeBlock) + size
-                ) FreeBlock;
+        current->size = size;
 
-                newBlock->size = originalSize - size - sizeof(FreeBlock);
-                newBlock->requestedSize = 0;
-                newBlock->next = current->next;
-                newBlock->isFree = true;
-
-                current->size = size;
-
-                if (previous == nullptr)
-                    freeList = newBlock;
-                else
-                    previous->next = newBlock;
-            }
-            else
-            {
-                if (previous == nullptr)
-                    freeList = current->next;
-                else
-                    previous->next = current->next;
-            }
-            
-            std::size_t currentUsedMemory = getUsedMemory();
-
-            if (currentUsedMemory > peakUsedMemory)
-            {
-                peakUsedMemory = currentUsedMemory;
-
-            }
-                
-            return allocatedMemory;
-        }
-
-        previous = current;
-        current = current->next;
+        if (previous == nullptr)
+            freeList = newBlock;
+        else
+            previous->next = newBlock;
+    }
+    else
+    {
+        if (previous == nullptr)
+            freeList = current->next;
+        else
+            previous->next = current->next;
     }
 
-    return nullptr;
+    std::size_t currentUsedMemory = getUsedMemory();
+
+    if (currentUsedMemory > peakUsedMemory)
+        peakUsedMemory = currentUsedMemory;
+
+    return allocatedMemory;
 }
 
 
@@ -196,24 +186,23 @@ void MemoryPool::deallocate(void* ptr)
     }
 }
 
+
 void* MemoryPool::reallocate(void* ptr, std::size_t newSize)
 {
-    // Case 1: Behave like allocate
     if (ptr == nullptr)
         return allocate(newSize);
 
-    // Case 2: Free the existing block
     if (newSize == 0)
     {
         deallocate(ptr);
         return nullptr;
     }
 
-    // Find the block that owns this pointer
     std::uintptr_t poolStart = reinterpret_cast<std::uintptr_t>(memory);
     std::uintptr_t poolEnd = poolStart + poolSize;
     std::uintptr_t ptrAddress = reinterpret_cast<std::uintptr_t>(ptr);
 
+    // Find the physical block
     FreeBlock* block = nullptr;
     std::uintptr_t currentAddress = poolStart;
 
@@ -239,25 +228,136 @@ void* MemoryPool::reallocate(void* ptr, std::size_t newSize)
         currentAddress = payloadAddress + current->size;
     }
 
-    // Invalid pointer or already freed block
     if (block == nullptr || block->isFree)
         return nullptr;
 
-    // Case 3: Existing block has enough capacity
+    constexpr std::size_t alignment = alignof(std::max_align_t);
+
+    // Align the requested size
+    std::size_t alignedNewSize = newSize;
+    std::size_t remainder = alignedNewSize % alignment;
+
+    if (remainder != 0)
+    {
+        std::size_t padding = alignment - remainder;
+
+        if (alignedNewSize >
+            std::numeric_limits<std::size_t>::max() - padding)
+            return nullptr;
+
+        alignedNewSize += padding;
+    }
+
+    // SHRINK
     if (newSize <= block->size)
     {
-        block->requestedSize = newSize;
+        if (alignedNewSize <= block->size &&
+            block->size - alignedNewSize >= sizeof(FreeBlock) + alignment)
+        {
+            std::size_t originalSize = block->size;
+
+            FreeBlock* newBlock = new (
+                reinterpret_cast<char*>(block)
+                + sizeof(FreeBlock) + alignedNewSize
+            ) FreeBlock;
+
+            newBlock->size =
+                originalSize - alignedNewSize - sizeof(FreeBlock);
+
+            newBlock->next = nullptr;
+            newBlock->isFree = false;
+            newBlock->requestedSize = 0;
+
+            block->size = alignedNewSize;
+            block->requestedSize = newSize;
+
+            void* releasedMemory =
+                reinterpret_cast<char*>(newBlock) + sizeof(FreeBlock);
+
+            deallocate(releasedMemory);
+        }
+        else
+        {
+            block->requestedSize = newSize;
+        }
+
         return ptr;
     }
 
-    // Case 4: Allocate a new block
+    // GROW IN PLACE
+    std::uintptr_t nextAddress =
+        currentAddress + sizeof(FreeBlock) + block->size;
+
+    if (nextAddress < poolEnd &&
+        poolEnd - nextAddress >= sizeof(FreeBlock))
+    {
+        FreeBlock* nextBlock =
+            reinterpret_cast<FreeBlock*>(nextAddress);
+
+        if (nextBlock->isFree)
+        {
+            std::size_t combinedSize =
+                block->size + sizeof(FreeBlock) + nextBlock->size;
+
+            if (combinedSize >= alignedNewSize)
+            {
+                // Remove nextBlock from the free list
+                FreeBlock* previous = nullptr;
+                FreeBlock* current = freeList;
+
+                while (current != nullptr && current != nextBlock)
+                {
+                    previous = current;
+                    current = current->next;
+                }
+
+                if (current == nextBlock)
+                {
+                    if (previous == nullptr)
+                        freeList = nextBlock->next;
+                    else
+                        previous->next = nextBlock->next;
+
+                    block->size = combinedSize;
+                    block->requestedSize = newSize;
+
+                    // Split remaining space if possible
+                    if (combinedSize - alignedNewSize >=
+                        sizeof(FreeBlock) + alignment)
+                    {
+                        FreeBlock* newBlock = new (
+                            reinterpret_cast<char*>(block)
+                            + sizeof(FreeBlock) + alignedNewSize
+                        ) FreeBlock;
+
+                        newBlock->size =
+                            combinedSize - alignedNewSize - sizeof(FreeBlock);
+
+                        newBlock->next = nullptr;
+                        newBlock->isFree = false;
+                        newBlock->requestedSize = 0;
+
+                        block->size = alignedNewSize;
+
+                        void* releasedMemory =
+                            reinterpret_cast<char*>(newBlock)
+                            + sizeof(FreeBlock);
+
+                        deallocate(releasedMemory);
+                    }
+
+                    return ptr;
+                }
+            }
+        }
+    }
+
+    // FALLBACK: Allocate a new block and copy data
     void* newPtr = allocate(newSize);
 
-    // Allocation failed - keep the old block
     if (newPtr == nullptr)
         return nullptr;
 
-    // Copy the data that fits in the new block
     std::size_t copySize = block->requestedSize;
 
     if (newSize < copySize)
@@ -265,11 +365,11 @@ void* MemoryPool::reallocate(void* ptr, std::size_t newSize)
 
     std::memcpy(newPtr, ptr, copySize);
 
-    // Release the old block
     deallocate(ptr);
 
     return newPtr;
 }
+
 
 MemoryPool::~MemoryPool()
 {

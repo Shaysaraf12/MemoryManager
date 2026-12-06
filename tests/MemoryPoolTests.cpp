@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstddef>
 #include <cstring>
+#include <thread>
+#include <vector>
 
 TEST(MemoryPoolTest, AllocateReturnsValidPointer)
 {
@@ -468,3 +470,78 @@ TEST(MemoryPoolTest, FirstFitSelectsFirstSuitableBlock)
 
     EXPECT_EQ(result, ptrA);
 }
+
+TEST(MemoryPoolTest, ReallocateDoesNotSplitWhenAlignedSizeExceedsBlock)
+{
+    MemoryPool pool(1000);
+
+    void* ptr = pool.allocate(960);
+    ASSERT_NE(ptr, nullptr);
+
+    void* result = pool.reallocate(ptr, 964);
+
+    EXPECT_EQ(result, ptr);
+}
+
+
+
+
+TEST(MemoryPoolTest, ThreadSafety)
+{
+    MemoryPool pool(1024 * 1024);
+
+    const int threadCount = 4;
+    std::vector<std::thread> threads;
+
+    for (int i = 0; i < threadCount; i++)
+    {
+        threads.emplace_back([&pool, i]()
+        {
+            std::vector<void*> allocations;
+
+            // Allocate 10 blocks
+            for (int j = 0; j < 10; j++)
+            {
+                void* ptr = pool.allocate(64);
+
+                if (ptr != nullptr)
+                {
+                    *static_cast<int*>(ptr) = i;
+                    allocations.push_back(ptr);
+                }
+            }
+
+            // Reallocate and verify data
+            for (void* ptr : allocations)
+            {
+                EXPECT_EQ(*static_cast<int*>(ptr), i);
+
+                void* newPtr = pool.reallocate(ptr, 128);
+
+                EXPECT_NE(newPtr, nullptr);
+
+                if (newPtr == nullptr)
+                {
+                    pool.deallocate(ptr);
+                    continue;
+                }
+                EXPECT_EQ(*static_cast<int*>(newPtr), i);
+
+                *static_cast<int*>(newPtr) = i;
+
+                // Call getter while other threads are working
+                std::size_t freeMemory = pool.getFreeMemory();
+                EXPECT_LE(freeMemory, 1024 * 1024);
+
+                pool.deallocate(newPtr);
+            }
+        });
+    }
+
+    for (std::thread& thread : threads)
+        thread.join();
+
+    EXPECT_EQ(pool.getAllocationCount(), 0);
+}
+
+

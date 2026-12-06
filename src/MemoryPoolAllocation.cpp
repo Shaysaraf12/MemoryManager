@@ -38,5 +38,6 @@ MemoryPool::FreeBlock* MemoryPool::findSuitableBlock(std::size_t size, MemoryPoo
 
 void MemoryPool::setAllocationStrategy(AllocationStrategy strategy)
 {
+    std::lock_guard<std::mutex> lock(poolMutex);
     allocationStrategy = strategy;
 }

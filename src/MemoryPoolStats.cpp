@@ -140,3 +140,28 @@ std::size_t MemoryPool::getPeakUsedMemory() const
     std::lock_guard<std::mutex> lock(poolMutex);
     return peakUsedMemory;
 }
+
+std::vector<MemoryPool::BlockInfo> MemoryPool::getBlocks() const
+{
+    std::lock_guard<std::mutex> lock(poolMutex);
+
+    std::vector<BlockInfo> blocks;
+
+    const char* poolStart = static_cast<const char*>(memory);
+    FreeBlock* current = reinterpret_cast<FreeBlock*>(memory);
+
+    while (current != nullptr)
+    {
+        BlockInfo info;
+        info.offset = static_cast<std::size_t>(reinterpret_cast<const char*>(current) - poolStart);
+        info.size = current->size;
+        info.requestedSize = current->requestedSize;
+        info.isFree = current->isFree;
+
+        blocks.push_back(info);
+
+        current = nextBlock(current);
+    }
+
+    return blocks;
+}

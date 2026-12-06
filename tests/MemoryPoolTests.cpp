@@ -544,4 +544,26 @@ TEST(MemoryPoolTest, ThreadSafety)
     EXPECT_EQ(pool.getAllocationCount(), 0);
 }
 
+TEST(MemoryPoolTest, GetBlocksDescribesLayout)
+{
+    MemoryPool pool(1024);
 
+    void* a = pool.allocate(100);
+    void* b = pool.allocate(200);
+    pool.deallocate(a);
+
+    std::vector<MemoryPool::BlockInfo> blocks = pool.getBlocks();
+
+    ASSERT_EQ(blocks.size(), 3u);
+
+    EXPECT_TRUE(blocks[0].isFree);
+    EXPECT_FALSE(blocks[1].isFree);
+    EXPECT_EQ(blocks[1].requestedSize, 200u);
+    EXPECT_TRUE(blocks[2].isFree);
+
+    EXPECT_EQ(blocks[0].offset, 0u);
+    EXPECT_LT(blocks[0].offset, blocks[1].offset);
+    EXPECT_LT(blocks[1].offset, blocks[2].offset);
+
+    pool.deallocate(b);
+}

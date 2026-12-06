@@ -3,6 +3,7 @@
 
 #include <mutex>
 #include <cstddef>
+#include <vector>
 
 enum class AllocationStrategy
 {
@@ -49,6 +50,16 @@ private:
 
 
 public:
+
+    struct BlockInfo
+    {
+        std::size_t offset;        // where the block's header starts, counted from the start of the pool
+        std::size_t size;          // usable size, without the header
+        std::size_t requestedSize; // what the user asked for (0 for a free block)
+        bool isFree;
+    };
+
+    std::vector<BlockInfo> getBlocks() const;
     explicit MemoryPool(std::size_t size);
     ~MemoryPool();
 

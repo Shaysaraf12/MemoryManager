@@ -1,0 +1,292 @@
+/* MemoryManager GUI theme: graphite background, teal / rose / amber accents */
+
+QWidget {
+    color: #d9dee7;
+    font-size: 10pt;
+}
+
+QWidget#window {
+    background: #0e1217;
+}
+
+/* ---------- header ---------- */
+
+QLabel#appTitle {
+    font-size: 20pt;
+    font-weight: 700;
+    color: #f1f4f8;
+}
+
+QLabel#appSubtitle {
+    color: #6b7686;
+    font-family: "DejaVu Sans Mono";
+    font-size: 9pt;
+}
+
+QLabel#chip {
+    background: #162029;
+    color: #2dd4bf;
+    border: 1px solid #1f3b3a;
+    border-radius: 11px;
+    padding: 4px 12px;
+    font-family: "DejaVu Sans Mono";
+    font-size: 9pt;
+}
+
+/* ---------- cards ---------- */
+
+QFrame#card {
+    background: #151a21;
+    border: 1px solid #222a35;
+    border-radius: 14px;
+}
+
+QLabel#cardTitle {
+    font-size: 11pt;
+    font-weight: 600;
+    color: #f1f4f8;
+}
+
+QLabel#sectionLabel {
+    color: #6b7686;
+    font-size: 8pt;
+    font-weight: 600;
+    letter-spacing: 1px;
+}
+
+QLabel#legend {
+    color: #9aa4b2;
+    font-family: "DejaVu Sans Mono";
+    font-size: 9pt;
+}
+
+QLabel#strategyHint {
+    color: #8b95a5;
+    font-size: 9pt;
+}
+
+QLabel#hint {
+    color: #6b7686;
+}
+
+QFrame#placeholder {
+    border: 1px dashed #2c3542;
+    border-radius: 10px;
+    background: #12161c;
+}
+
+/* ---------- stat cards ---------- */
+
+QFrame#statCard {
+    background: #151a21;
+    border: 1px solid #222a35;
+    border-left: 3px solid #2c3542;
+    border-radius: 10px;
+}
+
+QLabel#statTitle {
+    color: #6b7686;
+    font-size: 8pt;
+    font-weight: 600;
+}
+
+QLabel#statValue {
+    font-family: "DejaVu Sans Mono";
+    font-size: 17pt;
+    font-weight: 700;
+}
+
+QLabel#statValue[tone="teal"]   { color: #2dd4bf; }
+QLabel#statValue[tone="rose"]   { color: #f43f5e; }
+QLabel#statValue[tone="amber"]  { color: #f59e0b; }
+QLabel#statValue[tone="violet"] { color: #a78bfa; }
+
+QLabel#statCaption {
+    color: #5b6573;
+    font-size: 8pt;
+}
+
+/* ---------- inputs ---------- */
+
+QSpinBox {
+    background: #0e1217;
+    border: 1px solid #2c3542;
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-family: "DejaVu Sans Mono";
+    selection-background-color: #2dd4bf;
+    selection-color: #0e1217;
+}
+
+QSpinBox:focus {
+    border-color: #2dd4bf;
+}
+
+QSpinBox::up-button, QSpinBox::down-button {
+    width: 0;
+    border: none;
+}
+
+QSlider::groove:horizontal {
+    height: 4px;
+    background: #2c3542;
+    border-radius: 2px;
+}
+
+QSlider::sub-page:horizontal {
+    background: #2dd4bf;
+    border-radius: 2px;
+}
+
+QSlider::handle:horizontal {
+    background: #f1f4f8;
+    width: 14px;
+    height: 14px;
+    margin: -5px 0;
+    border-radius: 7px;
+}
+
+/* ---------- buttons ---------- */
+
+QPushButton {
+    border-radius: 8px;
+    padding: 8px 12px;
+}
+
+QPushButton#primaryButton {
+    background: #2dd4bf;
+    color: #0b1f1d;
+    font-weight: 700;
+    padding: 11px;
+    border: none;
+}
+
+QPushButton#primaryButton:hover   { background: #5eead4; }
+QPushButton#primaryButton:pressed { background: #14b8a6; }
+
+QPushButton#ghostButton {
+    background: transparent;
+    border: 1px solid #2c3542;
+    color: #c3cad5;
+}
+
+QPushButton#ghostButton:hover {
+    border-color: #4b5666;
+    background: #1a2029;
+}
+
+QPushButton#segment {
+    background: #0e1217;
+    border: 1px solid #2c3542;
+    border-radius: 0;
+    color: #9aa4b2;
+    padding: 7px 0;
+}
+
+QPushButton#segment[position="left"] {
+    border-top-left-radius: 8px;
+    border-bottom-left-radius: 8px;
+}
+
+QPushButton#segment[position="right"] {
+    border-top-right-radius: 8px;
+    border-bottom-right-radius: 8px;
+}
+
+QPushButton#segment[position="middle"] {
+    border-left: none;
+    border-right: none;
+}
+
+QPushButton#segment:hover {
+    color: #f1f4f8;
+}
+
+QPushButton#segment:checked {
+    background: #163331;
+    border-color: #2dd4bf;
+    color: #2dd4bf;
+    font-weight: 600;
+}
+
+QPushButton#rowButton, QPushButton#rowDangerButton {
+    padding: 3px 10px;
+    min-width: 44px;
+    font-size: 9pt;
+    background: transparent;
+    border: 1px solid #2c3542;
+}
+
+QPushButton#rowButton:hover {
+    border-color: #2dd4bf;
+    color: #2dd4bf;
+}
+
+QPushButton#rowDangerButton:hover {
+    border-color: #f43f5e;
+    color: #f43f5e;
+}
+
+/* ---------- table ---------- */
+
+QTableWidget {
+    background: transparent;
+    border: none;
+}
+
+QTableWidget::item {
+    border-bottom: 1px solid #1d242e;
+    padding-left: 6px;
+}
+
+QHeaderView {
+    background: #151a21;
+    border: none;
+}
+
+QTableCornerButton::section {
+    background: #151a21;
+    border: none;
+}
+
+QHeaderView::section {
+    background: #151a21;
+    color: #6b7686;
+    border: none;
+    border-bottom: 1px solid #2c3542;
+    padding: 6px;
+    font-size: 8pt;
+    font-weight: 600;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 8px;
+}
+
+QScrollBar::handle:vertical {
+    background: #2c3542;
+    border-radius: 4px;
+    min-height: 24px;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0;
+}
+
+/* ---------- status line ---------- */
+
+QLabel#statusLine {
+    font-family: "DejaVu Sans Mono";
+    font-size: 9pt;
+    color: #6b7686;
+}
+
+QLabel#statusLine[state="ok"]    { color: #5eead4; }
+QLabel#statusLine[state="error"] { color: #fb7185; }
+
+/* ---------- dialogs ---------- */
+
+QDialog {
+    background: #151a21;
+}
